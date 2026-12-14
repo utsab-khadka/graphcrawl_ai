@@ -28,3 +28,14 @@ def configure_logging(
         )
     root_logger.handlers.clear()
     root_logger.addHandler(root_handler)
+
+    external_lib_logger_name = [
+        "httpx",
+        "httpcore",
+        "instructor",
+        "LiteLLM",
+        "asyncio"
+    ]
+    for logger_name in external_lib_logger_name:
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
+        logging.getLogger(logger_name).handlers.clear()
