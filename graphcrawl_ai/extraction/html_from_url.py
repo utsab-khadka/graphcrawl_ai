@@ -8,6 +8,8 @@ from graphcrawl_ai.exceptions.extraction.html_from_url_exceptions import(
     RetryTimeoutError
 )
 
+from graphcrawl_ai.utils.log_utils import safe_url
+
 logger = logging.getLogger(__name__)
 
 async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 3) -> str:
@@ -34,39 +36,44 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
     async with httpx.AsyncClient() as client:   
         for attempt in range(1, crawl_retry+1):
             try:
-                logger.info(f"Attempt to fetch HTML from given url. | Attempt = {attempt}")
+                logger.debug(
+                    "Attempt to fetch HTML from given URL '%s'. | Attempt = %d",
+                    safe_url(url), attempt
+                )
 
                 response = await client.get(url=url, timeout=crawl_timeout, headers=headers, follow_redirects=True) 
                 response.raise_for_status()
 
                 raw_html_data = response.text
-                logger.info("HTML/Data Fetched Successfully.")
+                logger.debug("HTML Fetched Successfully from given URL '%s'.", safe_url(url))
 
                 return raw_html_data
             
-            except (httpx.InvalidURL, UnicodeEncodeError):
-                raise InvalidUrl(url=url)
+            except (httpx.InvalidURL, UnicodeEncodeError) as exc:
+                raise InvalidUrl(url=safe_url(url)) from exc
             
-            except httpx.HTTPStatusError as e:
-                status_code = e.response.status_code
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
                 if 500 <= status_code < 600:
                     if attempt==crawl_retry:
-                        logger.error(f"Maximum retry '{attempt}/{crawl_retry}' reached!!!")
-                        raise HTTPStatusError(status_code=status_code, url=url)
-                    logger.info(f"Received {status_code} from {url}! Retrying...")
+                        raise HTTPStatusError(status_code=status_code, url=safe_url(url)) from exc
                 else:
-                    raise HTTPStatusError(status_code=status_code, url=url)
+                    raise HTTPStatusError(status_code=status_code, url=safe_url(url)) from exc
+                logger.warning(
+                    "Attempt %d/%d, received %d from given URL '%s'! Retrying...",
+                    attempt, crawl_retry, status_code, safe_url(url)
+                )
                     
+            except httpx.UnsupportedProtocol as exc:
+                raise ProtocolError(url=safe_url(url)) from exc
             
-            except httpx.UnsupportedProtocol:
-                raise ProtocolError(url=url)
+            except httpx.NetworkError as exc:
+                raise NetworkError(err_msg=exc) from exc
             
-            except httpx.NetworkError as e:
-                raise NetworkError(err_msg=e)
-            
-            except httpx.TimeoutException as e:
-                logger.warning(f"Attempt {attempt}/{crawl_retry} failed due to time out.")
+            except httpx.TimeoutException as exc:
                 if attempt==crawl_retry:
-                    logger.error(f"Maximum retry '{attempt}/{crawl_retry}' reached!!!")
-                    raise RetryTimeoutError(url=url, attempt=attempt, max_retry=crawl_retry)
-                logger.info("Retrying...")
+                    raise RetryTimeoutError(url=safe_url(url), attempt=attempt, max_retry=crawl_retry) from exc
+                logger.warning(
+                    "Attempt %d/%d failed due to timeout on given URL '%s'! Retrying...",
+                   attempt, crawl_retry, safe_url(url)
+                )
