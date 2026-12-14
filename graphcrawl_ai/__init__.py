@@ -1,3 +1,7 @@
+import logging
+
+logging.getLogger(__name__).addHandler(logging.NullHandler())
+
 # <----------------------------------methods() imports--------------------------------------->
 from graphcrawl_ai.crawler.crawl_url import crawl_url
 
