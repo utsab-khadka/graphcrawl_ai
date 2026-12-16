@@ -34,7 +34,7 @@ async def resolve_url_request(request: UrlExtractionRequest) -> ExtractionJobToL
 
     
     raw_html = await fetch_html(url=source,crawl_timeout=crawl_timeout, crawl_retry=crawl_retry)
-    clean_content = extract_content_from_html(html_content=raw_html)
+    clean_content = extract_content_from_html(html_content=raw_html, _url_for_logging=source)
     
 
     request_to_llm = ExtractionJobToLLM(

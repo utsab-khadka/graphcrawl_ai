@@ -1,3 +1,6 @@
+import time
+import logging
+
 from graphcrawl_ai.resolver.url_resolver import resolve_url_request
 from graphcrawl_ai.models.crawl_url.request_models.user_request import UrlExtractionRequest, AvailableQuickOption
 from graphcrawl_ai.llm.engine import llm_extract
@@ -6,7 +9,11 @@ from pydantic import BaseModel, ValidationError
 
 from graphcrawl_ai.exceptions.crawler.crawl_url_exceptions import InvalidDataError
 
+from graphcrawl_ai.utils.log_utils import safe_url
+
 CrawlUrlResponse = TypeVar("ResponseSchema",bound=BaseModel)
+
+logger = logging.getLogger(__name__)
 
 async def crawl_url(
     source: str | None = None,
@@ -49,8 +56,6 @@ async def crawl_url(
             to supply a template model layout to format the answer into.
         InvalidDataError: If any of your setting options or numbers are set incorrectly.
     """
-     
-    request_by_user: UrlExtractionRequest = None
 
     try:
         request_by_user = UrlExtractionRequest(
@@ -71,9 +76,20 @@ async def crawl_url(
             message="Invalid data provided for 'crawl_url'!"
         ) from exc
 
+    logger.info(
+        "Crawling started for given URL '%s' using LLM model '%s'.", 
+        safe_url(request_by_user.source), request_by_user.model
+    )
+    start = time.perf_counter()
     
     request_to_llm = await resolve_url_request(request=request_by_user)
     
     response_from_llm = await llm_extract(request=request_to_llm)
+
+    elapsed= time.perf_counter() - start
+    logger.info(
+        "Crawling completed for given URL '%s'. | Time taken: %.3f sec",
+        safe_url(request_by_user.source), elapsed
+    )
 
     return response_from_llm

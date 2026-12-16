@@ -1,3 +1,5 @@
+import time
+import logging
 import litellm
 
 from pydantic import BaseModel
@@ -19,6 +21,8 @@ from graphcrawl_ai.exceptions.llm.llm_extractor_exceptions import(
     APIError,
     LLMUnknownError
 )
+
+logger = logging.getLogger(__name__)
 
 def _map_exceptions(exception: InstructorError):
     """Translate raw AI connection errors into clean internal system errors.
@@ -73,6 +77,7 @@ async def llm_extract(request:ExtractionJobToLLM) -> BaseModel:
         If the AI network request fails, runs out of time, or runs into access issues, 
         the function intercepts the problem and raises a clear, categorized internal error.
     """
+
     content = request.content
     prompt = request.prompt
     timeout = request.llm_timeout
@@ -84,6 +89,11 @@ async def llm_extract(request:ExtractionJobToLLM) -> BaseModel:
     client = Client()
 
     try:
+        logger.debug(
+            "Sending extraction request to LLM model '%s' using Instructor and LiteLLM",
+            model
+        )
+        start = time.perf_counter()
         response = await client.get_client().create(
             model=model,
             api_key = api_key,
@@ -105,7 +115,13 @@ async def llm_extract(request:ExtractionJobToLLM) -> BaseModel:
                 }
             ],
         )
-    except InstructorError as e:
-        raise _map_exceptions(exception=e)()
+    except InstructorError as exc:
+        raise _map_exceptions(exception=exc)() from exc
+
+    elapsed = time.perf_counter() - start
+    logger.debug(
+        "Received structured data from LLM model '%s' | Time taken: %.3f sec",
+        model, elapsed
+    )
 
     return response

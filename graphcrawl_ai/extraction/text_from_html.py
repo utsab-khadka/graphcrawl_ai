@@ -6,15 +6,25 @@
 # making this function obsolete.
 
 import re
+import time
+import logging
+
 from bs4 import BeautifulSoup
 
-def clean_structural_noise(soup: BeautifulSoup)->BeautifulSoup:
+from graphcrawl_ai.utils.log_utils import safe_url
+
+logger = logging.getLogger(__name__)
+
+def clean_structural_noise(soup: BeautifulSoup) -> BeautifulSoup:
     """Strip out elements that define page design, scripts, or are hidden from sight.
 
     This function hunts down tracking pixels, style blocks, interactive canvases, 
     and elements explicitly marked hidden by screen readers or CSS invisibilities, 
     shredding them completely from the document.
     """
+    start = time.perf_counter()
+    logger.debug("Cleaning structural noise...")
+
     structural_noise_tags = [
         "style", "script", "noscript",
         "iframe", "svg", "canvas", "dialog"
@@ -33,15 +43,22 @@ def clean_structural_noise(soup: BeautifulSoup)->BeautifulSoup:
         )
     for tag in invisible_tags:
         tag.decompose()
+
+    elapsed = time.perf_counter() - start
+    logger.debug("Structural noise cleaned | Time taken: %.3f sec", elapsed)
+
     return soup
 
-def clean_overlay_noise(soup: BeautifulSoup)->BeautifulSoup:
+def clean_overlay_noise(soup: BeautifulSoup) -> BeautifulSoup:
     """Target and remove non-content popups like cookie consent forms and marketing banners.
 
     This function isolates elements based on accessibility dialog roles or common 
     naming keywords (like 'modal', 'gdpr', or 'subscribe') embedded inside tag IDs 
     and class names, shredding promotional and legal hurdles before text extraction.
     """
+    start = time.perf_counter()
+    logger.debug("Cleaning overlay noise...")
+
     overlay_aria_roles = [
         "dialog", "alertdialog", "banner",
         "navigation", "button", "alert"
@@ -64,17 +81,23 @@ def clean_overlay_noise(soup: BeautifulSoup)->BeautifulSoup:
         
         if (overlay_keywords.search(container_id)) or (overlay_keywords.search(container_class)):
             container.decompose()
-            
+
+    elapsed = time.perf_counter() - start
+    logger.debug("Overlay noise cleaned | Time taken: %.3f sec", elapsed)
+
     return soup
     
 
-def clean_semantic_noise(soup: BeautifulSoup)->BeautifulSoup:
+def clean_semantic_noise(soup: BeautifulSoup) -> BeautifulSoup:
     """Convert an entire raw HTML webpage string into isolated, highly relevant body text.
 
     This coordinator initializes the processor, executes a multi-stage layout 
     cleanup to drop code structures and hyperlink text maps, gathers the surviving 
     text strings, and unifies layout spaces.
     """
+    start = time.perf_counter()
+    logger.debug("Cleaning semantic noise...")
+
     possible_containers = soup.find_all(['div','aside','section','nav','footer','ul'])
     
     for container in reversed(possible_containers):
@@ -107,24 +130,42 @@ def clean_semantic_noise(soup: BeautifulSoup)->BeautifulSoup:
         
         if link_density > 0.5 and total_text_len < 500:
             container.decompose()
-            
+
+    elapsed = time.perf_counter() - start
+    logger.debug("Semantic noise cleaned | Time taken: %.3f sec", elapsed)
+    
     return soup
 
     
-def extract_content_from_html(html_content: str) -> str:
+def extract_content_from_html(
+    html_content: str,
+    _url_for_logging: str = "<url-not-given>"
+) -> str:
     """Convert an entire raw HTML webpage string into isolated, highly relevant body text.
 
     This coordinator initializes the processor, executes a multi-stage layout 
     cleanup to drop code structures and hyperlink text maps, gathers the surviving 
     text strings, and unifies layout spaces.
     """
+
+    start = time.perf_counter()
+    logger.debug(
+        "Extracting clean text from HTML at URL '%s' using BeautifulSoup and lxml",
+        safe_url(_url_for_logging)
+    )
     soup = BeautifulSoup(html_content, 'lxml')
-    
+
     clean_structural_noise(soup=soup)
     clean_overlay_noise(soup=soup)
     clean_semantic_noise(soup=soup)
-    
+
     text = soup.get_text(separator=" ", strip=True)
     
     clean_text = re.sub(r"\s+"," ",text)
+
+    elapsed = time.perf_counter() - start
+    logger.debug(
+        "Extracted clean text form HTML at URL '%s' using BeautifulSoup and lxml | Time taken: %.3f sec",
+        safe_url(_url_for_logging), elapsed
+    )
     return clean_text
