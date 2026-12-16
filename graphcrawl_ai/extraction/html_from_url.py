@@ -1,5 +1,7 @@
+import time
 import httpx
 import logging
+
 from graphcrawl_ai.exceptions.extraction.html_from_url_exceptions import(
     InvalidUrl,
     HTTPStatusError,
@@ -40,12 +42,18 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
                     "Attempt to fetch HTML from given URL '%s'. | Attempt = %d",
                     safe_url(url), attempt
                 )
-
+                start = time.perf_counter()
+                
                 response = await client.get(url=url, timeout=crawl_timeout, headers=headers, follow_redirects=True) 
                 response.raise_for_status()
 
                 raw_html_data = response.text
-                logger.debug("HTML Fetched Successfully from given URL '%s'.", safe_url(url))
+
+                elapsed = time.perf_counter() - start
+                logger.debug(
+                    "HTML Fetched Successfully from given URL '%s' | Time taken: %.3f sec",
+                    safe_url(url), elapsed
+                )
 
                 return raw_html_data
             

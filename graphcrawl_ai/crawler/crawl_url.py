@@ -57,7 +57,6 @@ async def crawl_url(
         InvalidDataError: If any of your setting options or numbers are set incorrectly.
     """
 
-    start = time.perf_counter()
     try:
         request_by_user = UrlExtractionRequest(
             source=source,
@@ -81,6 +80,7 @@ async def crawl_url(
         "Crawling started for given URL '%s' using LLM model '%s'.", 
         safe_url(request_by_user.source), request_by_user.model
     )
+    start = time.perf_counter()
     
     request_to_llm = await resolve_url_request(request=request_by_user)
     
@@ -88,7 +88,7 @@ async def crawl_url(
 
     elapsed= time.perf_counter() - start
     logger.info(
-        "Crawling completed for given URL '%s'. | Time taken: %.3f sec.",
+        "Crawling completed for given URL '%s'. | Time taken: %.3f sec",
         safe_url(request_by_user.source), elapsed
     )
 
