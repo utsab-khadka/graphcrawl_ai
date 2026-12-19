@@ -24,6 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-mock", "pytest_asyncio", "respx"]
+browser = ["playwright"]
 
 # [tool.setuptools]
 # packages = ["graphcrawl_ai"]
