@@ -17,6 +17,9 @@ from graphcrawl_ai.utils.log_utils import safe_url
 
 logger = logging.getLogger(__name__)
 
+
+_RETRIABLE_STATUS_CODES = frozenset((408, 500, 502, 503, 504))
+
 async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 3) -> str:
     """Download the raw HTML content from a given web address.
 
@@ -67,10 +70,7 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
             
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
-                if 500 <= status_code < 600:
-                    if attempt==max_attempt:
-                        raise HTTPStatusError(status_code=status_code, url=safe_url(url)) from exc
-                else:
+                if (attempt == max_attempt) or (status_code not in _RETRIABLE_STATUS_CODES):
                     raise HTTPStatusError(status_code=status_code, url=safe_url(url)) from exc
                 logger.warning(
                     "Attempt %d failed, received %d from given URL '%s'! Retrying...",
@@ -105,3 +105,4 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
                 raise FetchError(
                     f"Unexpected error occurred during fetching HTML for '{safe_url(url)}'"
                 ) from exc
+            
