@@ -9,6 +9,7 @@ from graphcrawl_ai.exceptions.extraction.html_from_url_exceptions import(
     ProtocolError,
     ServerProtocolError,
     NetworkError,
+    ConnectionFailedError,
     RetryTimeoutError,
     RedirectError
 )
@@ -67,6 +68,14 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
             
             except (httpx.InvalidURL, UnicodeEncodeError) as exc:
                 raise InvalidUrl(url=safe_url(url)) from exc
+
+            except httpx.ConnectError as exc:
+                if attempt == max_attempt:
+                    raise ConnectionFailedError(url=safe_url(url)) from exc
+                logger.warning(
+                    "Attempt %d failed, failed to establish connection for URL '%s'! Retrying...",
+                    attempt, safe_url(url)
+                )
             
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
