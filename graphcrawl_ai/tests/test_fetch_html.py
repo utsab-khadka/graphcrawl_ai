@@ -11,6 +11,7 @@ from graphcrawl_ai.exceptions.extraction.html_from_url_exceptions import (
     ProtocolError,
     ServerProtocolError,
     NetworkError,
+    ConnectionFailedError,
     RetryTimeoutError,
     RedirectError
 )
@@ -51,11 +52,16 @@ async def test_fetch_html_with_zero_retry():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "status_code",
-    [400, 401, 403, 404, 408,429,],
-    ids = ["status-code-400-Bad Request", "status-code-401-Unauthorized", "status-code-403-Forbidden",
-           "status-code-404-Not Found", "status-code-408-Request Timeout", "status-code-429- Too Many Requests"]
+    [400, 401, 403, 404, 429, 505],
+    ids = ["status-code-400-Bad Request",
+           "status-code-401-Unauthorized",
+           "status-code-403-Forbidden",
+           "status-code-404-Not Found",
+           "status-code-429- Too Many Requests",
+           "status-code-505-HTTP Version Not Supported",
+        ]
 )
-async def test_fetch_html_non_retirable_client_errors(status_code):
+async def test_fetch_html_non_retirable_status_code_errors(status_code):
     """Confirm that standard client errors (4xx codes) fail immediately without triggering retries."""
     my_route = respx.get(url=valid_base_url).mock(return_value=httpx.Response(status_code=status_code))
     with pytest.raises(HTTPStatusError):
@@ -67,16 +73,17 @@ async def test_fetch_html_non_retirable_client_errors(status_code):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "status_code",
-    [500, 502, 503, 504, 505],
+    [408, 500, 502, 503, 504],
     ids = [
-           "status-code-500-Internal Server Error",
-           "status-code-502-Bad Gateway",
-           "status-code-503-Service Unavailable",
-           "status-code-504-Gateway Timeout",
-           "status-code-505-HTTP Version Not Supported",
-        ]
+        "status-code-408-Request Timeout  Error",
+        "status-code-500-Internal Server Error",
+        "status-code-502-Bad Gateway",
+        "status-code-503-Service Unavailable",
+        "status-code-504-Gateway Timeout",
+           
+    ]
 )
-class TestFetchHtmlRetriableServerErrors:
+class TestFetchHtmlRetriableStatusCodeErrors:
     """Verify how the system handles temporary 5xx server issues using retries."""
     async def test_fails_all_three_retries(self, status_code, respx_mock):
         """Confirm that if the server remains broken through all attempts, a status error is raised."""
@@ -252,3 +259,40 @@ async def test_fails_with_unexpected_error_during_fetching():
     ):
         await fetch_html(url=valid_base_url)
     assert my_route.call_count == 1
+
+
+@pytest.mark.asyncio
+class TestFetchHtmlConnectionFailedError:
+    """Verify how the system reacts when request fails to establish a connection with the host."""
+    async def test_timeouts_all_three_retries(self, respx_mock):
+        """Confirm that if the connection establishment fails continuously, a ConnectionFailedError is thrown."""
+        my_route = respx_mock.get(url=valid_base_url).mock(
+            side_effect=[httpx.ConnectError]*4
+        )
+        with pytest.raises(ConnectionFailedError):
+            await fetch_html(url=valid_base_url, crawl_timeout=5)
+        assert my_route.call_count == 4
+
+    async def test_timeouts_twice_succeeds_on_last_attempt(self, respx_mock):
+        """Confirm that if the connection is established right after two failure, it successfully finishes on the third try."""
+        my_route = respx_mock.get(url=valid_base_url).mock(
+            side_effect=[
+                httpx.ConnectError, httpx.ConnectError,
+                httpx.Response(status_code=200, text="<p>Mock connection failed retry success on third attempt HTML.</p>")
+            ]
+        )
+        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+        assert response == "<p>Mock connection failed retry success on third attempt HTML.</p>"
+        assert my_route.call_count == 3
+
+    async def test_timeouts_once_succeeds_on_second_attempt(self, respx_mock):
+        """Confirm that if the connection is established right after one failure, it successfully finishes on the second try."""
+        my_route = respx_mock.get(url=valid_base_url).mock(
+            side_effect=[
+                httpx.ConnectError,
+                httpx.Response(status_code=200, text="<p>Mock connection failed retry success on second attempt HTML.</p>")
+            ]
+        )
+        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+        assert response == "<p>Mock connection failed retry success on second attempt HTML.</p>"
+        assert my_route.call_count == 2
