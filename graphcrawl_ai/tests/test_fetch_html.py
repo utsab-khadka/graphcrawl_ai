@@ -221,16 +221,32 @@ class TestFetchHtmlTimeout:
 
 @respx.mock
 @pytest.mark.asyncio
-async def test_fails_with_remote_protocol_error():
+async def test_fails_all_attempts_with_remote_protocol_error():
     my_route = respx.get(url=valid_base_url).mock(
-        side_effect=[httpx.RemoteProtocolError]
+        side_effect=[httpx.RemoteProtocolError]*4
     )
     with pytest.raises(
         ServerProtocolError,
         match=re.escape(f"Server for '{safe_url(valid_base_url)}' violated HTTP protocol")
-    ) as exc:
+    ):
         await fetch_html(url=valid_base_url)
-    assert my_route.call_count == 1
+    assert my_route.call_count == 4
+@respx.mock
+@pytest.mark.asyncio
+async def test_fails_two_retries_with_remote_protocol_error_succeeds_on_last_retry_attempt():
+    my_route = respx.get(url=valid_base_url).mock(
+        side_effect=[
+            httpx.RemoteProtocolError,
+            httpx.RemoteProtocolError,
+            httpx.RemoteProtocolError,
+            httpx.Response(status_code=200, text="<p>Mock remote protocol error retry success on third attempt HTML.</p>")
+        ]
+    )
+    response = await fetch_html(url=valid_base_url)
+    assert response == "<p>Mock remote protocol error retry success on third attempt HTML.</p>"
+    assert my_route.call_count == 4
+
+
 
 
 @respx.mock
@@ -296,3 +312,4 @@ class TestFetchHtmlConnectionFailedError:
         response = await fetch_html(url=valid_base_url, crawl_timeout=5)
         assert response == "<p>Mock connection failed retry success on second attempt HTML.</p>"
         assert my_route.call_count == 2
+
