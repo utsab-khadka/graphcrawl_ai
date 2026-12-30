@@ -35,7 +35,7 @@ class HTTPStatusError(FetchError):
     def __init__(self, status_code:int, url:str, message:any=None):
         if message is None:
             message = (
-                f"HTTP status code '4xx/5xx' error, received '{status_code}' status code from '{url}'"
+                f"HTTP status code error, received '{status_code}' status code from '{url}'"
             )
         super().__init__(message)
 
