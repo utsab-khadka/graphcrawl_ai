@@ -20,7 +20,7 @@ class InvalidUrl(FetchError):
         if message is None:
             message = (
                 f"Invalid URL provided! '{url}' is an invalid URL\n"
-                "Please try again with valid URL."
+                "Please try again with valid URL"
             )
         super().__init__(message)
 
@@ -35,7 +35,7 @@ class HTTPStatusError(FetchError):
     def __init__(self, status_code:int, url:str, message:any=None):
         if message is None:
             message = (
-                f"HTTP status code '4xx/5xx' error, received '{status_code}' status code from '{url}'."
+                f"HTTP status code '4xx/5xx' error, received '{status_code}' status code from '{url}'"
             )
         super().__init__(message)
 
@@ -46,10 +46,24 @@ class ProtocolError(FetchError):
     which the system needs to know how to connect to the site.
     """
     __module__ = "graphcrawl_ai"
-    def __init__(self, url:str, message:any=None):
+    def __init__(self, url:str="<url-not-given>", message:any=None):
         if message is None:
             message = (
-                f"Given URl '{url}' is missing 'http://' or 'https://' protocol."
+                f"Given URl '{url}' is missing 'http://' or 'https://' protocol"
+            )
+        super().__init__(message)
+
+class ServerProtocolError(FetchError):
+    """The website's server violated the HTTP protocol
+
+    This error happens when a website's server violates the HTTP protocol,
+    for example returning malformed HTTP response, closing connection prematurely.
+    """
+    __module__ = "graphcrawl_ai"
+    def __init__(self, url:str="<url-not-given>", message:any=None):
+        if message is None:
+            message = (
+                f"Server for '{url}' violated HTTP protocol"
             )
         super().__init__(message)
 
@@ -74,9 +88,14 @@ class RetryTimeoutError(FetchError):
     system has already tried loading it the maximum allowed number of times.
     """
     __module__ = "graphcrawl_ai"
-    def __init__(self, url:str, attempt:int, max_retry:int, message:any=None):
+    def __init__(self, url:str, max_attempt:int, message:any=None):
         if message is None:
             message =(
-                f"Timeout! retried maximum times '{attempt}/{max_retry}', couldn't fetch HTML for given URL '{url}' try again later."
+                f"Timeout! '{max_attempt}' attempts couldn't fetch HTML for given URL '{url}' try again later"
             )
+        super().__init__(message)
+
+class RedirectError(FetchError):
+    __module__ == "graphcrawl_ai"
+    def __int__(self, message: any):
         super().__init__(message)
