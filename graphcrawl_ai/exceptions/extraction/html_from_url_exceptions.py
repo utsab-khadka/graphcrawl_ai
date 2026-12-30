@@ -81,6 +81,20 @@ class NetworkError(FetchError):
             )
         super().__init__(message)
 
+class ConnectionFailedError(NetworkError):
+    """Failed to establish a connection with the host
+    
+    This error happens when there was a failure establishing connection,
+    most probable causes: DNS failure, wrong URL, SSL certificate issue, etc
+    """
+    __module__ = "graphcrawl_ai"
+    def __init__(self, url:str, message:any=None):
+        if message is None:
+            message = (
+                f"Connection Timeout for '{url}'"
+            )
+        super().__init__(message)
+
 class RetryTimeoutError(FetchError):
     """The system gave up trying after the webpage took too long to load.
 
