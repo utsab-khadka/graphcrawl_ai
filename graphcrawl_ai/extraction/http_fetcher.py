@@ -87,9 +87,14 @@ async def fetch_html(url: str = "", crawl_timeout: int = 30, crawl_retry: int = 
                 )
 
             except httpx.RemoteProtocolError as exc:
-                raise ServerProtocolError(
-                    url=safe_url(url)
-                ) from exc
+                if attempt == max_attempt:
+                    raise ServerProtocolError(
+                        url=safe_url(url)
+                    ) from exc
+                logger.warning(
+                    "Attempt %d failed, server for %s violated the HTTP protocol!",
+                    attempt, safe_url(url)
+                )
             
             except httpx.UnsupportedProtocol as exc:
                 raise ProtocolError(url=safe_url(url)) from exc
