@@ -2,6 +2,8 @@ import pytest
 import re
 import respx, httpx
 
+from unittest.mock import patch, call
+
 from graphcrawl_ai.extraction.http_fetcher import fetch_html
 from graphcrawl_ai.utils.log_utils import safe_url
 from graphcrawl_ai.exceptions.extraction.html_from_url_exceptions import (
@@ -90,8 +92,10 @@ class TestFetchHtmlRetriableStatusCodeErrors:
         my_route = respx_mock.get(url=valid_base_url).mock(
             side_effect=[httpx.Response(status_code)]*4
         )
-        with pytest.raises(HTTPStatusError):
-            await fetch_html(url=valid_base_url, crawl_retry=3)
+        with patch("asyncio.sleep") as fake_sleep:
+            with pytest.raises(HTTPStatusError):
+                await fetch_html(url=valid_base_url, crawl_retry=3)
+        assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
         assert my_route.call_count == 4
 
     async def test_fails_twice_succeeds_last_retry(self, status_code, respx_mock):
@@ -102,9 +106,11 @@ class TestFetchHtmlRetriableStatusCodeErrors:
                 httpx.Response(status_code=200, text="<p>Mock retry success on third attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_retry=3)
-        assert response == "<p>Mock retry success on third attempt HTML.</p>"
-        assert my_route.call_count == 4
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_retry=3)
+            assert response == "<p>Mock retry success on third attempt HTML.</p>"
+            assert my_route.call_count == 4
+            assert fake_sleep.await_args_list ==[call(1), call(2), call(4)]
 
     async def test_fails_once_succeeds_on_second_attempt(self, status_code, respx_mock):
         """Confirm that recovery is successful if the server stops throwing errors on the second try."""
@@ -114,9 +120,11 @@ class TestFetchHtmlRetriableStatusCodeErrors:
                 httpx.Response(status_code=200, text="<p>Mock retry success on second attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_retry=3)
-        assert response == "<p>Mock retry success on second attempt HTML.</p>"
-        assert my_route.call_count == 2
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_retry=3)
+            assert response == "<p>Mock retry success on second attempt HTML.</p>"
+            assert my_route.call_count == 2
+            assert fake_sleep.await_args_list == [call(1)]
 
 
 @pytest.mark.asyncio
@@ -190,21 +198,26 @@ class TestFetchHtmlTimeout:
         my_route = respx_mock.get(url=valid_base_url).mock(
             side_effect=[httpx.TimeoutException]*4
         )
-        with pytest.raises(RetryTimeoutError):
-            await fetch_html(url=valid_base_url, crawl_timeout=5)
+        with patch("asyncio.sleep") as fake_sleep:
+            with pytest.raises(RetryTimeoutError):
+                await fetch_html(url=valid_base_url, crawl_timeout=5)
+        assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
         assert my_route.call_count == 4
 
     async def test_timeouts_twice_succeeds_on_last_attempt(self, respx_mock):
         """Confirm that if the network speeds up right after one timeout, it successfully finishes on the second try."""
         my_route = respx_mock.get(url=valid_base_url).mock(
             side_effect=[
-                httpx.TimeoutException, httpx.TimeoutException,
+                httpx.TimeoutException, httpx.TimeoutException, httpx.TimeoutException,
                 httpx.Response(status_code=200, text="<p>Mock timeout retry success on third attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
-        assert response == "<p>Mock timeout retry success on third attempt HTML.</p>"
-        assert my_route.call_count == 3
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+            assert response == "<p>Mock timeout retry success on third attempt HTML.</p>"
+            assert my_route.call_count == 4
+            assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
+
 
     async def test_timeouts_once_succeeds_on_second_attempt(self, respx_mock):
         """Confirm that if the network speeds up right after one timeout, it successfully finishes on the second try."""
@@ -214,9 +227,11 @@ class TestFetchHtmlTimeout:
                 httpx.Response(status_code=200, text="<p>Mock timeout retry success on second attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
-        assert response == "<p>Mock timeout retry success on second attempt HTML.</p>"
-        assert my_route.call_count == 2
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+            assert response == "<p>Mock timeout retry success on second attempt HTML.</p>"
+            assert my_route.call_count == 2
+            assert fake_sleep.await_args_list == [call(1)]
 
 
 @respx.mock
@@ -225,11 +240,13 @@ async def test_fails_all_attempts_with_remote_protocol_error():
     my_route = respx.get(url=valid_base_url).mock(
         side_effect=[httpx.RemoteProtocolError]*4
     )
-    with pytest.raises(
-        ServerProtocolError,
-        match=re.escape(f"Server for '{safe_url(valid_base_url)}' violated HTTP protocol")
-    ):
-        await fetch_html(url=valid_base_url)
+    with patch("asyncio.sleep") as fake_sleep:
+        with pytest.raises(
+            ServerProtocolError,
+            match=re.escape(f"Server for '{safe_url(valid_base_url)}' violated HTTP protocol")
+        ):
+            await fetch_html(url=valid_base_url)
+    assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
     assert my_route.call_count == 4
 @respx.mock
 @pytest.mark.asyncio
@@ -242,9 +259,11 @@ async def test_fails_two_retries_with_remote_protocol_error_succeeds_on_last_ret
             httpx.Response(status_code=200, text="<p>Mock remote protocol error retry success on third attempt HTML.</p>")
         ]
     )
-    response = await fetch_html(url=valid_base_url)
-    assert response == "<p>Mock remote protocol error retry success on third attempt HTML.</p>"
-    assert my_route.call_count == 4
+    with patch("asyncio.sleep") as fake_sleep:
+        response = await fetch_html(url=valid_base_url)
+        assert response == "<p>Mock remote protocol error retry success on third attempt HTML.</p>"
+        assert my_route.call_count == 4
+        assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
 
 
 
@@ -285,21 +304,25 @@ class TestFetchHtmlConnectionFailedError:
         my_route = respx_mock.get(url=valid_base_url).mock(
             side_effect=[httpx.ConnectError]*4
         )
-        with pytest.raises(ConnectionFailedError):
-            await fetch_html(url=valid_base_url, crawl_timeout=5)
+        with patch("asyncio.sleep") as fake_sleep:
+            with pytest.raises(ConnectionFailedError):
+                await fetch_html(url=valid_base_url, crawl_timeout=5)
+        assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
         assert my_route.call_count == 4
 
     async def test_timeouts_twice_succeeds_on_last_attempt(self, respx_mock):
         """Confirm that if the connection is established right after two failure, it successfully finishes on the third try."""
         my_route = respx_mock.get(url=valid_base_url).mock(
             side_effect=[
-                httpx.ConnectError, httpx.ConnectError,
+                httpx.ConnectError, httpx.ConnectError,httpx.ConnectError,
                 httpx.Response(status_code=200, text="<p>Mock connection failed retry success on third attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
-        assert response == "<p>Mock connection failed retry success on third attempt HTML.</p>"
-        assert my_route.call_count == 3
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+            assert response == "<p>Mock connection failed retry success on third attempt HTML.</p>"
+            assert my_route.call_count == 4
+            assert fake_sleep.await_args_list == [call(1), call(2), call(4)]
 
     async def test_timeouts_once_succeeds_on_second_attempt(self, respx_mock):
         """Confirm that if the connection is established right after one failure, it successfully finishes on the second try."""
@@ -309,7 +332,8 @@ class TestFetchHtmlConnectionFailedError:
                 httpx.Response(status_code=200, text="<p>Mock connection failed retry success on second attempt HTML.</p>")
             ]
         )
-        response = await fetch_html(url=valid_base_url, crawl_timeout=5)
-        assert response == "<p>Mock connection failed retry success on second attempt HTML.</p>"
-        assert my_route.call_count == 2
-
+        with patch("asyncio.sleep") as fake_sleep:
+            response = await fetch_html(url=valid_base_url, crawl_timeout=5)
+            assert response == "<p>Mock connection failed retry success on second attempt HTML.</p>"
+            assert my_route.call_count == 2
+            assert fake_sleep.await_args_list == [call(1)]
